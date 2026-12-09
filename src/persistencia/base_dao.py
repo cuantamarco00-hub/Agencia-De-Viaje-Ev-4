@@ -1,33 +1,57 @@
-from persistencia.conexion import abrir_conexion, marcador_sql
+import sqlite3
+
+import pymysql
+
+from persistencia.connection import DataIntegrityError, open_connection, sql_marker
+
+INTEGRITY_ERRORS = (sqlite3.IntegrityError, pymysql.IntegrityError)
+
+
+def to_text(value):
+    """Dates come back as date objects from MySQL and as text from SQLite."""
+    return None if value is None else str(value)
 
 
 class BaseDAO:
-    @staticmethod
-    def _escribir(sql, parametros=()):
-        """Ejecuta INSERT / UPDATE / DELETE con commit y rollback.
+    """Runs parameterized SQL. Write queries with ? (changed to the engine marker).
 
-        Escribe los parámetros en el SQL como ? (se cambia al marcador
-        correcto según el motor). Devuelve (ultimo_id, filas_afectadas).
-        """
-        conexion = abrir_conexion()
+    If `conn` is given, the caller owns the transaction (no commit/close here).
+    """
+
+    @staticmethod
+    def write(sql, params=(), conn=None):
+        """INSERT / UPDATE / DELETE. Returns (last_id, affected_rows)."""
+        own = conn is None
+        if own:
+            conn = open_connection()
         try:
-            cursor = conexion.cursor()
-            cursor.execute(sql.replace("?", marcador_sql()), parametros)
-            conexion.commit()
+            cursor = conn.cursor()
+            cursor.execute(sql.replace("?", sql_marker()), params)
+            if own:
+                conn.commit()
             return cursor.lastrowid, cursor.rowcount
+        except INTEGRITY_ERRORS as error:
+            if own:
+                conn.rollback()
+            raise DataIntegrityError(str(error)) from error
         except Exception:
-            conexion.rollback()
+            if own:
+                conn.rollback()
             raise
         finally:
-            conexion.close()
+            if own:
+                conn.close()
 
     @staticmethod
-    def _leer(sql, parametros=()):
-        """Ejecuta un SELECT y devuelve todas las filas."""
-        conexion = abrir_conexion()
+    def read(sql, params=(), conn=None):
+        """SELECT. Returns all rows."""
+        own = conn is None
+        if own:
+            conn = open_connection()
         try:
-            cursor = conexion.cursor()
-            cursor.execute(sql.replace("?", marcador_sql()), parametros)
+            cursor = conn.cursor()
+            cursor.execute(sql.replace("?", sql_marker()), params)
             return cursor.fetchall()
         finally:
-            conexion.close()
+            if own:
+                conn.close()

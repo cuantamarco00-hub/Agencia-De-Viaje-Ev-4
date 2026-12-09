@@ -1,5 +1,6 @@
+import os
 import sys
-from persistencia.conexion import abrir_conexion, obtener_motor
+from persistencia.connection import ROOT, get_engine, open_connection
 
 
 SQL_SQLITE = [
@@ -215,7 +216,7 @@ SQL_MYSQL = [
 ]
 
 # Para borrar: primero las que tienen FK, al final las que no dependen de nadie.
-TABLAS_PARA_BORRAR = [
+TABLES_TO_DROP = [
     "passenger_progress",
     "passengers",
     "reservations",
@@ -226,75 +227,61 @@ TABLAS_PARA_BORRAR = [
     "users",
 ]
 
-# Destinos ficticios para probar el CRUD.
-DESTINOS_EJEMPLO = [
-    ("Santiago", "Santiago", "Chile", "Capital de Chile, entre cordillera y ciudad.", 120000),
-    ("Buenos Aires", "Buenos Aires", "Argentina", "Ciudad de tango, cultura y gastronomia.", 150000),
-    ("Mendoza", "Mendoza", "Argentina", "Region de vinedos al pie de los Andes.", 130000),
-]
 
-
-def crear_tablas():
-    tablas = SQL_SQLITE if obtener_motor() == "sqlite" else SQL_MYSQL
-    conexion = abrir_conexion()
+def create_tables():
+    """Create all tables (IF NOT EXISTS) for the engine selected in .env."""
+    statements = SQL_SQLITE if get_engine() == "sqlite" else SQL_MYSQL
+    conn = open_connection()
     try:
-        cursor = conexion.cursor()
-        for sentencia in tablas:
-            cursor.execute(sentencia)
-        conexion.commit()
+        cursor = conn.cursor()
+        for statement in statements:
+            cursor.execute(statement)
+        conn.commit()
     finally:
-        conexion.close()
+        conn.close()
 
 
-def reiniciar_tablas():
-    """Borra las tablas (y sus datos) y las crea de nuevo."""
-    conexion = abrir_conexion()
+def reset_tables():
+    """Drop every table (and its data) and create them again."""
+    mysql = get_engine() != "sqlite"
+    conn = open_connection()
     try:
-        cursor = conexion.cursor()
-        if obtener_motor() != "sqlite":
+        cursor = conn.cursor()
+        if mysql:
             cursor.execute("SET FOREIGN_KEY_CHECKS = 0")
-        for tabla in TABLAS_PARA_BORRAR:
-            cursor.execute(f"DROP TABLE IF EXISTS {tabla}")
-        if obtener_motor() != "sqlite":
+        for table in TABLES_TO_DROP:
+            cursor.execute(f"DROP TABLE IF EXISTS {table}")
+        if mysql:
             cursor.execute("SET FOREIGN_KEY_CHECKS = 1")
-        conexion.commit()
+        conn.commit()
     finally:
-        conexion.close()
-    crear_tablas()
+        conn.close()
+    create_tables()
 
 
-def insertar_datos_ejemplo():
-    """Inserta 3 destinos de ejemplo, solo si la tabla destinations esta vacia."""
-    marcador = "?" if obtener_motor() == "sqlite" else "%s"
-    conexion = abrir_conexion()
-    try:
-        cursor = conexion.cursor()
-        cursor.execute("SELECT COUNT(*) FROM destinations")
-        if cursor.fetchone()[0] > 0:
-            print("La tabla destinations ya tiene datos; no se inserto nada.")
-            return
-        sql = (
-            "INSERT INTO destinations (name, city, country, description, base_cost) "
-            f"VALUES ({marcador}, {marcador}, {marcador}, {marcador}, {marcador})"
-        )
-        for destino in DESTINOS_EJEMPLO:
-            cursor.execute(sql, destino)
-        conexion.commit()
-        print("Destinos de ejemplo insertados.")
-    finally:
-        conexion.close()
+def export_sql(folder):
+    """Write the physical model scripts for both engines (docs/sql)."""
+    os.makedirs(folder, exist_ok=True)
+    for name, statements in (("schema_sqlite.sql", SQL_SQLITE), ("schema_mysql.sql", SQL_MYSQL)):
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as file:
+            file.write("-- Viajes Aventura - physical model v2 (%s)\n\n" % name[7:-4])
+            for statement in statements:
+                lines = [line for line in statement.strip("\n").split("\n")]
+                text = "\n".join(line[4:] if line.startswith("    ") else line for line in lines)
+                file.write(text.rstrip() + ";\n\n")
 
 
 if __name__ == "__main__":
     try:
-        if len(sys.argv) > 1 and sys.argv[1] == "reiniciar":
-            reiniciar_tablas()
+        action = sys.argv[1] if len(sys.argv) > 1 else "create"
+        if action == "reset":
+            reset_tables()
             print("Tablas borradas y creadas de nuevo.")
-        elif len(sys.argv) > 1 and sys.argv[1] == "datos":
-            crear_tablas()
-            insertar_datos_ejemplo()
+        elif action == "export":
+            export_sql(os.path.join(ROOT, "docs", "sql"))
+            print("Scripts SQL exportados a docs/sql.")
         else:
-            crear_tablas()
+            create_tables()
             print("Base de datos preparada correctamente.")
     except ConnectionError as error:
         print(error)
