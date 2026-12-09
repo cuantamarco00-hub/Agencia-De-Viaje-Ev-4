@@ -1,72 +1,80 @@
 import re
 from datetime import date
 
-
-def validar_texto(valor, campo="El texto", largo_max=100):
-    valor = str(valor).strip()
-    if not valor:
-        raise ValueError(f"{campo} no puede estar vacío.")
-    if len(valor) > largo_max:
-        raise ValueError(f"{campo} no puede tener más de {largo_max} caracteres, {len(valor)} ingresados, intentelo nuevamente.")
-    return valor
+MIN_PASSWORD_LEN = 8
+MAX_PASSWORD_LEN = 64  # bcrypt only reads the first 72 bytes
 
 
-def validar_texto_opcional(valor, campo="El texto", largo_max=100):
-    """Igual que validar_texto, pero si viene vacío devuelve None."""
-    if valor is None or str(valor).strip() == "":
+def validate_text(value, field="El texto", max_len=100, min_len=1):
+    text = "" if value is None else str(value).strip()
+    if not text:
+        raise ValueError(f"{field} no puede estar vacío.")
+    if len(text) < min_len:
+        raise ValueError(f"{field} debe tener al menos {min_len} caracteres.")
+    if len(text) > max_len:
+        raise ValueError(f"{field} no puede tener más de {max_len} caracteres ({len(text)} ingresados).")
+    return text
+
+
+def validate_optional_text(value, field="El texto", max_len=255):
+    if value is None or str(value).strip() == "":
         return None
-    return validar_texto(valor, campo, largo_max)
+    return validate_text(value, field, max_len)
 
 
-def validar_id(valor):
+def validate_int(value, field="El valor", minimum=0):
+    if isinstance(value, bool):
+        raise ValueError(f"{field} debe ser un número entero.")
     try:
-        numero = int(valor)
+        number = int(str(value).strip())
     except (ValueError, TypeError):
-        raise ValueError("El ID debe ser un número entero.")
-    if numero <= 0:
-        raise ValueError("El ID debe ser mayor que 0.")
-    return numero
+        raise ValueError(f"{field} debe ser un número entero (sin puntos ni comas).")
+    if number < minimum:
+        raise ValueError(f"{field} debe ser mayor o igual que {minimum}.")
+    return number
 
 
-def validar_correo(valor):
-    valor = validar_texto(valor, "El correo", 150)
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", valor):
-        raise ValueError("El correo no tiene un formato válido para registrar (ej: nombre@correo.cl).")
-    return valor
+def validate_id(value, field="El ID"):
+    return validate_int(value, field, minimum=1)
 
 
-def validar_fono(valor):
-    valor = str(valor).strip().replace(" ", "")
-    if not re.fullmatch(r"\+?\d{8,12}", valor):
-        raise ValueError("El teléfono debe tener entre 8 y 12 dígitos (puede empezar con +).")
-    return valor
+def validate_email(value):
+    email = validate_text(value, "El correo", 150).lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise ValueError("El correo no tiene un formato válido (ej: nombre@correo.cl).")
+    return email
 
 
-def validar_sueldo(valor):
+def validate_date(value, field="La fecha"):
+    """Accept a date object or text AAAA-MM-DD. Returns a date."""
+    if isinstance(value, date):
+        return value
     try:
-        sueldo = int(valor)
-    except (ValueError, TypeError):
-        raise ValueError("El sueldo debe ser un número entero (sin puntos ni comas).")
-    if sueldo <= 0:
-        raise ValueError("El sueldo debe ser mayor que 0, reintentelo.")
-    return sueldo
-
-
-def validar_fecha(valor):
-    """Acepta un objeto date o un texto con formato AAAA-MM-DD."""
-    if isinstance(valor, date):
-        return valor
-    try:
-        return date.fromisoformat(str(valor).strip())
+        return date.fromisoformat(str(value).strip())
     except ValueError:
-        raise ValueError("La fecha debe tener formato AAAA-MM-DD (ej: 2026-03-15).")
+        raise ValueError(f"{field} debe tener formato AAAA-MM-DD (ej: 2026-03-15).")
 
 
-def validar_horas(valor):
-    try:
-        horas = float(str(valor).replace(",", "."))
-    except ValueError:
-        raise ValueError("Las horas deben ser un número (ej: 7.5).")
-    if horas <= 0 or horas > 24:
-        raise ValueError("Las horas deben ser mayores que 0 y no más de 24.")
-    return horas
+def validate_date_range(start, end):
+    start_date = validate_date(start, "La fecha de inicio")
+    end_date = validate_date(end, "La fecha de término")
+    if end_date < start_date:
+        raise ValueError("La fecha de término no puede ser anterior a la fecha de inicio.")
+    return start_date, end_date
+
+
+def validate_document(value):
+    document = validate_text(value, "El documento", 20).replace(".", "").upper()
+    if not re.fullmatch(r"[0-9A-Z-]{5,15}", document):
+        raise ValueError("El documento debe tener entre 5 y 15 letras, números o guion.")
+    return document
+
+
+def validate_password(value):
+    if not isinstance(value, str):
+        raise ValueError("La contraseña debe ser texto.")
+    if not MIN_PASSWORD_LEN <= len(value) <= MAX_PASSWORD_LEN:
+        raise ValueError(f"La contraseña debe tener entre {MIN_PASSWORD_LEN} y {MAX_PASSWORD_LEN} caracteres.")
+    if not any(c.isalpha() for c in value) or not any(c.isdigit() for c in value):
+        raise ValueError("La contraseña debe incluir al menos una letra y un número.")
+    return value  # never strip / lower / truncate a password
