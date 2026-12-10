@@ -4,9 +4,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from persistencia.database_create import create_tables
-from presentacion.admin_menu import admin_menu 
-from presentacion.user_menu import client_menu  
-from presentacion.console_user import ask, choose_menu, title  
+from persistencia.seed import seed_admin
+from presentacion.admin_menu import admin_menu
+from presentacion.user_menu import client_menu
+from presentacion.console_user import ask, choose_menu, title
 from servicios import authentication_service
 
 
@@ -23,11 +24,6 @@ def login():
 
 def main():
     title("VIAJES AVENTURA")
-    try:
-        create_tables()
-    except ConnectionError as error:
-        print(f"\n[!] {error}\nRevise su archivo .env (vea .env.example).")
-        return
     options = [("1", "Registrarse como cliente", register), ("2", "Iniciar sesión", login), ("0", "Salir", None)]
     while choose_menu("Menú principal", options):
         pass
@@ -35,4 +31,14 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        create_tables()
+        seed_admin()  # Crea el admin si falta (no lo repite ni lo reinicia).
+    except ConnectionError as error:
+        print(f"✗ {error}")
+        print("  Revisa que MySQL (XAMPP) esté encendido y que los datos del archivo .env sean correctos.")
+    else:
+        try:
+            main()
+        except (KeyboardInterrupt, EOFError):
+            print("\nPrograma cerrado.")
