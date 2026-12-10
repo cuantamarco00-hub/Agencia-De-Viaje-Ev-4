@@ -9,7 +9,7 @@ from persistencia.departure_dao import DepartureDAO
 from persistencia.destination_dao import DestinationDAO
 from persistencia.package_dao import PackageDAO
 from persistencia.database_create import create_tables
-from servicios import auth_service
+from servicios import authentication_service 
 
 SAMPLE_DESTINATIONS = [
     ("Santiago", "Santiago", "Chile", "Capital de Chile, entre cordillera y ciudad.", 120000),
@@ -23,7 +23,7 @@ def seed_admin():
     if not password:
         print("ADMIN_PASSWORD no está definido en .env: no se creó el administrador.")
         return
-    created = auth_service.create_admin(
+    created = authentication_service.create_admin(
         os.getenv("ADMIN_NAME", "Administrador"), os.getenv("ADMIN_EMAIL", "admin@viajesaventura.cl"), password)
     print("Administrador creado." if created else "El administrador ya existía.")
 

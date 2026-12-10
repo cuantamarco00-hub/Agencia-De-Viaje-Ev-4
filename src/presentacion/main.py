@@ -1,13 +1,13 @@
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from persistencia.database_create import create_tables
 from presentacion.admin_menu import admin_menu 
 from presentacion.user_menu import client_menu  
 from presentacion.console_user import ask, choose_menu, title  
 from servicios import authentication_service
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def register():
